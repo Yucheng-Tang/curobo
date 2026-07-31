@@ -80,24 +80,34 @@ class RelativePoseCost(BaseCost):
         self._num_links = len(tool_frames)
 
     def update_goal(self, goal_pose: Pose):
-        """Update the goal relative pose in-place (CUDA-graph safe).
+        """Update the goal relative pose(s) in-place.
 
-        Only a single relative goal is supported. Per-problem relative goals
-        would need a dedicated index buffer in GoalRegistry (the cost manager
-        currently forwards ``idxs_link_pose``, which maps the tool_pose
-        goalset, not a relative-goal set).
+        Accepts one goal (shared by every problem) or one goal per problem. In
+        the batched case each rollout row picks its goal through
+        ``idxs_goal``, which the cost manager forwards from the goal registry's
+        ``idxs_link_pose`` -- that index is expanded from per-problem to
+        per-rollout-row by ``GoalRegistry.apply_kernel``, so a batch of P
+        problems solved with S seeds each maps row ``p * S + s`` to goal ``p``.
+
+        The copy is in-place whenever the number of goals is unchanged, which
+        keeps the pointers a captured CUDA graph recorded still valid. Changing
+        the number of goals reallocates and therefore invalidates any graph
+        recorded against the old buffers; do it before capture, not between
+        replays.
         """
-        position = goal_pose.position.view(-1, 3)
-        quaternion = goal_pose.quaternion.view(-1, 4)
-        if position.shape[0] != 1:
+        position = goal_pose.position.view(-1, 3).to(self.device_cfg.device)
+        quaternion = goal_pose.quaternion.view(-1, 4).to(self.device_cfg.device)
+        if position.shape[0] != quaternion.shape[0]:
             log_and_raise(
-                "RelativePoseCost.update_goal supports a single relative goal "
-                f"(got {position.shape[0]} rows). Batched relative goals are "
-                "not supported yet."
+                f"RelativePoseCost.update_goal: {position.shape[0]} positions vs "
+                f"{quaternion.shape[0]} quaternions"
             )
-        # shape is always (1, 3)/(1, 4) → in-place copy keeps captured pointers
-        self._goal_position.copy_(position.to(self.device_cfg.device))
-        self._goal_quaternion.copy_(quaternion.to(self.device_cfg.device))
+        if position.shape[0] != self._goal_position.shape[0]:
+            self._goal_position = position.clone()
+            self._goal_quaternion = quaternion.clone()
+            return
+        self._goal_position.copy_(position)
+        self._goal_quaternion.copy_(quaternion)
 
     def setup_batch_tensors(self, batch_size: int, horizon: int, **kwargs):
         if batch_size != self._batch_size or horizon != self._horizon:
