@@ -1,0 +1,27 @@
+services:
+  check:
+    image: dev-curobo-v2-check:${CHECK_REV:?use make}
+    build:
+      context: .
+      network: none
+      dockerfile: Dockerfile
+    pull_policy: never
+    network_mode: none
+    user: "${CHECK_UID:?use make}:${CHECK_GID:?use make}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 3g
+    cpus: 2
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    environment:
+      HOME: /tmp
+      NVIDIA_VISIBLE_DEVICES: void
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      HF_HUB_OFFLINE: "1"
+    command: ["curobo/content/configs/robot"]
+    volumes:
+      - {type: bind, source: "../../curobo/content/configs/robot", target: "/check/curobo/content/configs/robot", read_only: true, bind: {create_host_path: false}}

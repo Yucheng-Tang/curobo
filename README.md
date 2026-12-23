@@ -50,3 +50,24 @@ The example robot assets bundled in this repository are provided under their res
 ## Third-Party Software
 
 This project will download and install additional third-party open source software projects. Review the license terms of these open source projects before use.
+
+## 9100 workspace checks
+
+Parse dual-arm robot settings and validate the shape of the YAML files. No collision kernels or GPU trajectories are executed.
+
+From the repository root, use the separate [offline check](docker/9100/Makefile).
+
+    make -C docker/9100 doctor
+    make -C docker/9100 build
+    make -C docker/9100 test
+
+The check reuses the local `r2s-sim:a57a09ebf0-9100-v2` image.
+The Makefile verifies its image ID before use. Rebuild the check after changing
+the checker or switching commits. The container runs as your UID and GID with
+networking disabled. It reads only these project inputs
+
+- `curobo/content/configs/robot`
+
+Test logs go to ~/.local/state/9100-checks/. Keep private configuration, weights
+and recorded runs outside the build context. These checks cover only the scope
+listed above. The original deployment commands and hardware requirements still apply.
